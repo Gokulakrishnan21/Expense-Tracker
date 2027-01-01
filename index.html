@@ -22,6 +22,10 @@ button{background:var(--acc);color:var(--on);border:0;padding:12px 16px;font-wei
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 .bar{height:8px;background:var(--line);border-radius:8px}.bar i{display:block;height:8px;background:var(--acc2);border-radius:8px}svg{width:100%;height:70px}
+svg.trend{height:auto}svg.trend text{fill:var(--mut);font-size:10px}
+.head{display:flex;justify-content:space-between;align-items:center}.head button,.alt,.chip{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.chip{margin:0 6px 8px 0;padding:8px 12px}.chip.on{background:var(--acc);color:var(--on)}.x.ed{color:var(--acc)}.head{margin-bottom:10px}.head h2{margin-bottom:0}.sm{padding:5px 10px;font-size:12px;margin:4px 4px 0 0}
+.over{color:var(--bad);font-weight:700}
 </style></head><body><main id="app">Loading…</main>
 <nav id="nav"></nav>
 <script>
@@ -29,7 +33,145 @@ const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,
 const rs=n=>'₹'+Math.round(n).toLocaleString('en-IN'),num=v=>Math.max(0,Number(v)||0);
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const today=()=>iso(new Date()),YEAR=2027;
-let tab='Home',items=[],db,path,sample,msg='',scan='',found={};
+let tab='Home',items=[],db,path,msg='',scan='',found={};
+let pre={},edit=null,cmp=null,cmpOpen=false,fresh=false;
+const MODEL='gemini-3.8-flash',LITE='gemini-3.5-flash-lite';
+const apiKey=()=>localStorage.getItem('gkey')||'';
+
+/* ---------- smart product recognition (works offline; AI only for unknown words) ---------- */
+const CATS=`Noodles:noodles|maggi|நூடுல்ஸ்
+Biscuit:biscuit|bikis|cookies|marie|பிஸ்கட்
+Pasta:pasta|penne|macaroni|பாஸ்தா
+Appalam:appalam|papad|அப்பளம்
+Green Peas:green peas|pattani|பட்டாணி
+Chilli Powder:chilli powder|chili powder|red chilli powder|milagai thool|milagai podi|milakai thool|மிளகாய் தூள்|மிளகாய்த்தூள்|மிளகாய் பொடி|மிளகாய்ப்பொடி
+Coriander Powder:coriander powder|dhania powder|malli thool|malli podi|மல்லி தூள்|மல்லித்தூள்|மல்லி பொடி|தனியா தூள்
+Turmeric Powder:turmeric powder|turmeric|manjal thool|manjal podi|மஞ்சள்
+Sambar Powder:sambar powder|sambar podi|sambar thool|சாம்பார் பொடி|சாம்பார் தூள்
+Rasam Powder:rasam powder|rasam podi|ரசப்பொடி|ரசப் பொடி|ரசம் பொடி
+Garam Masala:garam masala|கரம் மசாலா
+Chicken Masala:chicken masala|சிக்கன் மசாலா
+Mutton Masala:mutton masala|மட்டன் மசாலா
+Pepper:black pepper|pepper|milagu|மிளகு
+Green Chilli:green chilli|pachai milagai|பச்சை மிளகாய்
+Dry Red Chilli:dry chilli|red chilli|vara milagai|வர மிளகாய்|காய்ந்த மிளகாய்
+Coconut Oil:coconut oil|thengai ennai|தேங்காய் எண்ணெய்
+Sesame Oil:gingelly oil|sesame oil|nallennai|nalla ennai|நல்லெண்ணெய்|நல்ல எண்ணெய்
+Groundnut Oil:groundnut oil|peanut oil|kadalai ennai|கடலை எண்ணெய்|கடலெண்ணெய்
+Sunflower Oil:sunflower oil|refined oil|சூரியகாந்தி
+Cooking Oil:oil|ennai|எண்ணெய்
+Toor Dal:toor dal|thur dal|tur dal|thuvaram paruppu|துவரம் பருப்பு|துவரம்பருப்பு
+Urad Dal:urad dal|ulutham paruppu|ulundhu|ulundu|உளுத்தம்|உளுந்து
+Moong Dal:moong dal|pasi paruppu|paasi paruppu|பாசிப் பருப்பு|பாசிப்பருப்பு|பாசி பருப்பு
+Chana Dal:chana dal|bengal gram|kadalai paruppu|கடலைப்பருப்பு|கடலை பருப்பு
+Groundnut:groundnut|peanut|verkadalai|வேர்க்கடலை|நிலக்கடலை
+Gram Flour:gram flour|besan|kadalai maavu|கடலை மாவு
+Rice Flour:rice flour|arisi maavu|அரிசி மாவு
+Wheat Flour:wheat flour|atta|godhumai|gothumai|கோதுமை
+Maida:maida|மைதா
+Rava:rava|sooji|suji|ரவை
+Idli Dosa Batter:batter|மாவு பாக்கெட்|இட்லி மாவு|தோசை மாவு
+Basmati Rice:basmati|பாஸ்மதி
+Idli Rice:idli rice|idly rice|இட்லி அரிசி
+Rice:rice|arisi|அரிசி
+Milk Powder:milk powder|பால் பவுடர்
+Milk:milk|paal|பால்
+Curd:curd|thayir|dahi|yogurt|தயிர்
+Ghee:ghee|நெய்
+Butter:butter|வெண்ணெய்
+Paneer:paneer|பன்னீர்
+Egg:egg|muttai|முட்டை
+Sugar:sugar|sakkarai|seeni|சர்க்கரை|சீனி
+Jaggery:jaggery|vellam|வெல்லம்
+Salt:salt|uppu|உப்பு
+Tamarind:tamarind|puli|புளி
+Mustard:mustard|kadugu|கடுகு
+Cumin:cumin|jeera|jeeragam|seeragam|சீரகம்
+Fenugreek:fenugreek|vendhayam|வெந்தயம்
+Small Onion:small onion|shallot|chinna vengayam|சின்ன வெங்காயம்
+Onion:onion|vengayam|வெங்காயம்
+Tomato:tomato|thakkali|தக்காளி
+Potato:potato|urulai|உருளை
+Garlic:garlic|poondu|பூண்டு
+Ginger:ginger|inji|இஞ்சி
+Coconut:coconut|thengai|தேங்காய்
+Banana:banana|vazhaipazham|வாழைப்பழம்
+Tea:tea|chai|theyilai|டீ தூள்|டீத்தூள்|தேயிலை
+Coffee:coffee|kaapi|காபி|காப்பி
+Vermicelli:vermicelli|semiya|சேமியா
+Bread:bread|ரொட்டி
+Detergent:detergent|washing powder|surf excel|ariel|துணி சோப்பு|சலவை
+Dishwash:dishwash|dish wash|vim|பாத்திரம்
+Toothpaste:toothpaste|tooth paste|பற்பசை
+Shampoo:shampoo|ஷாம்பு
+Bath Soap:bath soap|soap|சோப்பு|சோப்`.split('\n').map(l=>{const[c,a]=l.split(':');return{c,a:a.split('|')}});
+const BRANDS=`Sakthi:sakthi|shakthi|shakti|sakthy|சக்தி
+Aachi:aachi|achi|ஆச்சி
+MTR:mtr
+Everest:everest
+Aavin:aavin|ஆவின்
+Amul:amul
+Arokya:arokya|ஆரோக்யா
+Milky Mist:milky mist
+Heritage:heritage
+Hatsun:hatsun
+Gold Winner:gold winner|goldwinner|கோல்டு வின்னர்
+Fortune:fortune
+Idhayam:idhayam|இதயம்
+Aashirvaad:aashirvaad|ashirvad|ஆசீர்வாத்
+Pillsbury:pillsbury
+India Gate:india gate
+Tata:tata|டாடா
+Annapurna:annapurna
+Naga:naga|நாகா
+Anil:anil|அணில்
+Udhaiyam:udhaiyam|udhayam|உதயம்
+Narasu's:narasu's|narasus|narasu|நரசூஸ்
+Bru:bru
+3 Roses:3 roses|three roses
+Red Label:red label
+Britannia:britannia
+Parle:parle
+Sunfeast:sunfeast
+Surf Excel:surf excel
+Ariel:ariel
+Vim:vim
+Colgate:colgate
+Hamam:hamam
+Lux:lux
+Clinic Plus:clinic plus`.split('\n').map(l=>{const[c,a]=l.split(':');return{c,a:a.split('|')}});
+const reEsc=t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const rx=a=>/[\u0B80-\u0BFF]/.test(a)?new RegExp(reEsc(a).replace(/ /g,'\\s*(?:[கசதப]்)?\\s*'),'g'):new RegExp('\\b'+reEsc(a)+'(?:es|s)?\\b','g');
+[...CATS,...BRANDS].forEach(e=>e.r=e.a.map(rx));
+const title=t=>t.replace(/(^|\s)([a-z])/g,(m,a,b)=>a+b.toUpperCase());
+const clean=t=>String(t??'').toLowerCase().normalize('NFC').replace(/,/g,' ').replace(/\d+(\.\d+)?\s*(கிலோ|கிராம்|கி\.?|மி\.?லி\.?|லிட்டர்)(?![\u0B80-\u0BFF])/g,' ').replace(/([\u0B80-\u0BFF])\./g,'$1 ').replace(/\.(?=[\u0B80-\u0BFF])/g,' ').replace(/\d+(\.\d+)?\s*(kgs?|gms?|grams?|g|ml|ltrs?|litres?|l|pcs?|pkt|packet)(?![a-z])/g,' ').replace(/\s+/g,' ').trim();
+function parse(raw){let t=clean(raw),brand='';
+ const hit=list=>list.find(e=>e.r.some(r=>{r.lastIndex=0;return r.test(t)}));
+ const b=hit(BRANDS),k=hit(CATS);
+ if(b){brand=b.c;b.r.forEach(r=>t=t.replace(r,' '));t=t.replace(/\s+/g,' ').trim()}
+ const name=k?k.c:title(t||String(raw).trim());return{name,brand,known:!!k}}
+const cache=()=>{try{return JSON.parse(localStorage.getItem('pcache')||'{}')}catch(e){return{}}};
+const remember=(raw,v)=>{const c=cache();c[clean(raw)]=v;localStorage.setItem('pcache',JSON.stringify(c))};
+const canon=c=>CATS.find(k=>k.c.toLowerCase()===c.trim().toLowerCase())?.c||title(c.trim());
+function normalise(raw,brand='',cat=''){const p=parse(raw),m=cache()[clean(raw)],name=m?.name||p.name;
+ return{name,brand:brand?(parse(brand).brand||title(brand.trim())):(m?.brand||p.brand),cat:canon(cat||m?.cat||name)}}
+const info=x=>x.cat?{name:x.name,brand:x.brand||'',cat:x.cat}:normalise(x.name);
+const label=i=>(i.brand?i.brand+' ':'')+i.name;
+
+/* ---------- one AI helper, one key, used by every tab ---------- */
+async function ai(parts,model=MODEL){const call=m=>fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey()},body:JSON.stringify({contents:[{parts}],generationConfig:{responseMimeType:'application/json'}})});
+ let r=await call(model);if(r.status===404)r=await call('gemini-flash-latest');
+ const j=await r.json();if(!r.ok)throw Error(j.error?.message||r.status);
+ return JSON.parse(j.candidates[0].content.parts.map(p=>p.text||'').join(''))}
+async function image(f){const img=await createImageBitmap(f),z=Math.min(1,1800/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*z;c.height=img.height*z;c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+ return{inline_data:{mime_type:'image/jpeg',data:c.toDataURL('image/jpeg',.85).split(',')[1]}}}
+const catList=()=>CATS.map(c=>c.c).join(', ');
+async function smartName(raw,brand,cat){let n=normalise(raw,brand,cat);
+ if(cat||cache()[clean(raw)]||parse(raw).known||!apiKey())return n;
+ try{const o=await ai([{text:'Grocery product typed by an Indian shopper (may be Tamil, Tanglish or English): '+JSON.stringify(raw)+'. Reply JSON {"name":"short simple English product name without brand or size","brand":"brand or empty","category":""}. For category reuse one of these if it fits, else a short new one: '+catList()}],LITE);
+  if(o.name){const v={name:title(String(o.name)),brand:n.brand||String(o.brand||''),cat:canon(String(o.category||o.name))};remember(raw,v);n=v}}catch(e){}
+ return n}
+
 
 function due(start,day,i){const[y,m]=start.split('-').map(Number),last=new Date(y,m+i,0).getDate();return iso(new Date(y,m-1+i,Math.min(day,last)))}
 function loan(e){const r=e.rate/1200,n=e.months,m=r?e.p*r*(1+r)**n/((1+r)**n-1):e.p/n;
@@ -37,6 +179,7 @@ function loan(e){const r=e.rate/1200,n=e.months,m=r?e.p*r*(1+r)**n/((1+r)**n-1):
  return{m,paid,left:n-paid,bal:Math.max(0,bal),pay:m*(n-paid),interest:m*n-e.p,end:due(e.start,e.day,n-1)}}
 function payments(type){const out=[];for(const x of items.filter(i=>i.type===type)){
  if(type==='g')out.push([x.date,x.paid]);
+ else if(type==='c'){if(x.paid)out.push([x.paid,x.amt])}
  else if(type==='e'){const l=loan(x);for(let i=0;i<l.paid;i++)out.push([due(x.start,x.day,i),l.m])}
  else for(let i=0;i<600;i++){const d=due(x.start,x.day,i);if(d>today()||(x.stop&&d>x.stop))break;out.push([d,x.amt])}}
  return out}
@@ -44,82 +187,160 @@ function totals(types){const p=types.flatMap(payments).filter(a=>a[0].startsWith
  const months=Array(12).fill(0);p.forEach(a=>months[+a[0].slice(5,7)-1]+=a[1]);const max=Math.max(...months,1);
  return`<div class="card"><small>Spent in ${YEAR} till today</small><div class="big">${rs(months.reduce((a,b)=>a+b,0))}</div>${months.map((v,i)=>v?`<div class="row"><span>${new Date(YEAR,i).toLocaleString('en',{month:'long'})}</span><b>${rs(v)}</b></div><div class="bar"><i style="width:${v/max*100}%"></i></div>`:'').join('')}</div>`}
 
-const field=(id,label,type='text',val='')=>`<label><small>${label}</small><input id="${id}" type="${type}" value="${val}" ${type==='number'?'inputmode="decimal" step="any"':''}></label>`;
+const field=(id,label,type='text',val='',extra='')=>`<label><small>${label}</small><input id="${id}" type="${type}" value="${esc(val)}" ${type==='number'?'inputmode="decimal" step="any"':''} ${extra}></label>`;
 const del=x=>`<button class="x" data-del="${x.id}">Delete</button>`;
+const editBtn=x=>`<button class="x ed" data-edit="${x.id}">Edit</button>`;
+const formBtns=(t,what)=>`<button data-add="${t}">${edit?.type===t?'Save changes':'Add '+what}</button>${edit?.type===t?' <button class="alt" data-cancel>Cancel</button>':''}`;
+const formHead=(t,what)=>`<h3>${edit?.type===t?'Edit':'Add'} ${what}</h3>`;
+const val=(t,k,d='')=>pre[t]?.[k]??d;
+const shot=(t,what)=>`<div class="card"><h3>Fill from photo or screenshot</h3>${apiKey()?`<small>${what} Check the values before saving.</small><input type="file" accept="image/*" data-shot="${t}">`:'<small>Needs the API key.</small><br><button data-tab="Settings">Open Settings</button>'}<div>${esc(msg)}</div></div>`;
 
-const key=x=>[x.name.trim().toLowerCase(),x.shop.trim().toLowerCase(),x.date,x.qty,x.paid].join('|');
-function purchases(g){return`<div class="card"><h3>My purchases</h3><small>Tick entries, then delete.</small><div><button data-dups>Tick duplicates</button> <button class="danger" data-many>Delete ticked</button></div>${g.slice().reverse().map(x=>`<label class="row"><input type="checkbox" data-id="${x.id}" data-key="${esc(key(x))}"><span style="flex:1">${esc(x.name)}, ${x.qty} ${esc(x.unit)}<br><small>${esc(x.shop)}, ${x.date}</small></span><b>${rs(x.paid)}</b></label>`).join('')}</div>`}
+function sized(x){if(x.unit!=='pc')return x;const m=String(x.raw||x.name).toLowerCase().match(/(\d+(?:\.\d+)?)\s*(கிலோ|கிராம்|கி|மி\.?லி|லிட்டர்|kg|gms?|g|ml|ltr|l)(?![a-z\u0B80-\u0BFF])/);if(!m)return x;
+ const u=m[2],liq=/^(ml|l|ltr|மி|லி)/.test(u),small=/^(g|ml|மி|கிராம்|கி$)/.test(u);return{...x,unit:liq?'L':'kg',qty:+(x.qty*m[1]/(small?1000:1)).toFixed(3)}}
+const orig=x=>{const r=x.raw||x.name;return r.toLowerCase()===label(info(x)).toLowerCase()?'':r};
+const key=x=>{return[x.raw||x.name,x.shop.trim(),x.date,x.qty,x.paid].join('|').toLowerCase()};
+const unit=x=>x.paid/x.qty;
+const money=n=>'₹'+n.toFixed(1);
+function purchases(g){return`<div class="card"><h3>My purchases</h3><small>Tick entries, then delete.</small><div><button data-dups>Tick duplicates</button> <button class="danger" data-many>Delete ticked</button></div>${g.slice().reverse().map(x=>{const i=info(x);return`<label class="row"><input type="checkbox" data-id="${x.id}" data-key="${esc(key(x))}"><span style="flex:1">${esc(label(i))}, ${esc(x.qty)} ${esc(x.unit)}<br><small>${orig(x)?esc(orig(x))+'<br>':''}${esc(x.shop)}, ${esc(x.date)} · ${esc(i.cat)}</small><br><button class="sm alt" data-edit="${x.id}">Edit</button><button class="sm alt" data-cmp="${esc(i.cat)}">Compare</button></span><b>${rs(x.paid)}</b></label>`}).join('')}</div>`}
 
-function grocery(){const g=items.filter(i=>i.type==='g').sort((a,b)=>a.date.localeCompare(b.date)),by={};
- g.forEach(x=>(by[x.name.trim().toLowerCase()+'|'+x.unit]??=[]).push(x));
- const changes=[];
- const cards=Object.values(by).map(list=>{const shops={},first={};list.forEach(x=>{const k=x.shop.trim().toLowerCase();first[k]??=x;shops[k]=x});
-  Object.keys(shops).forEach(k=>{if(shops[k].date>first[k].date&&first[k].paid)changes.push((shops[k].paid/shops[k].qty)/(first[k].paid/first[k].qty)-1)});
-  const s=Object.values(shops).sort((a,b)=>a.paid/a.qty-b.paid/b.qty),v=list.map(x=>x.paid/x.qty),lo=Math.min(...v),hi=Math.max(...v);
-  const pts=v.map((y,i)=>`${5+i*290/Math.max(v.length-1,1)},${60-(hi>lo?(y-lo)/(hi-lo):.5)*50}`);
-  return`<div class="card"><h3>${esc(list[0].name)}</h3>${s.map((x,i)=>`<div class="row"><span>${esc(x.shop)}${i===0&&s.length>1?' ✅ cheapest':''}<br><small>${x.date}${x.mrp>x.paid?`, ${Math.round((1-x.paid/x.mrp)*100)}% off MRP ${rs(x.mrp)}`:''}</small></span><b>₹${(x.paid/x.qty).toFixed(1)}/${esc(x.unit)}</b></div>`).join('')}
-  <svg viewBox="0 0 300 70" aria-label="Price history"><polyline fill="none" stroke="var(--acc)" stroke-width="2" points="${pts.join(' ')}"/>${pts.map(p=>`<circle r="3" fill="var(--acc)" cx="${p.split(',')[0]}" cy="${p.split(',')[1]}"/>`).join('')}</svg></div>`}).join('');
+function trend(list,u){const v=list.map(unit),lo=Math.min(...v),hi=Math.max(...v),n=list.length;
+ const xy=v.map((y,i)=>[n>1?25+i*270/(n-1):160,hi>lo?90-(y-lo)/(hi-lo)*65:57]);
+ return`<svg class="trend" viewBox="0 0 320 120" role="img" aria-label="Price per ${esc(u)} over time"><polyline fill="none" stroke="var(--acc)" stroke-width="2" points="${xy.join(' ')}"/>${xy.map(([a,b],i)=>`<circle r="4" cx="${a}" cy="${b}" fill="${v[i]===lo?'var(--acc2)':'var(--acc)'}"/>${n<=6||i===0||i===n-1?`<text x="${a}" y="${b-9}" text-anchor="middle">₹${Math.round(v[i])}</text><text x="${a}" y="114" text-anchor="middle">${esc(list[i].date.slice(8)+'/'+list[i].date.slice(5,7))}</text>`:''}`).join('')}</svg>`}
+
+function detail(cat,list){const units=[...new Set(list.map(x=>x.unit))];
+ return units.map(u=>{const l=list.filter(x=>x.unit===u),v=l.map(unit),lo=Math.min(...v),hi=Math.max(...v),avg=l.reduce((a,x)=>a+x.paid,0)/l.reduce((a,x)=>a+x.qty,0);
+  const best=l.find(x=>unit(x)===lo),last=l.at(-1),prev=l.at(-2),save=(unit(last)-lo)*last.qty;
+  const latest={};l.forEach(x=>latest[label(info(x))+' @ '+x.shop.trim()]=x);
+  const who=x=>`${esc(label(info(x)))} at ${esc(x.shop)}`;
+  return`<div class="card"><h3>${esc(cat)} (per ${esc(u)})</h3>
+  ${l.length<2?`<small>Only one ${esc(u)} purchase, nothing to compare yet.</small>`:`<div class="row"><span>Cheapest<br><small>${who(best)}, ${esc(best.date)}</small></span><b>${money(lo)}</b></div>
+  <div class="row"><span>Highest / average</span><b>${money(hi)} / ${money(avg)}</b></div>
+  <div class="row"><span>Latest vs previous</span><b class="${unit(last)>unit(prev)?'over':''}">${unit(last)===unit(prev)?'Same price':(unit(last)>unit(prev)?'▲ ':'▼ ')+money(Math.abs(unit(last)-unit(prev)))}</b></div>
+  ${save>0.5?`<div class="row"><span>Extra paid on latest buy vs cheapest</span><b class="over">${rs(save)}</b></div>`:''}
+  <h3>Price over time</h3>${trend(l,u)}
+  <h3>Brand and shop (latest price)</h3>${Object.entries(latest).sort((a,b)=>unit(a[1])-unit(b[1])).map(([k,x],i)=>`<div class="row"><span>${esc(k)}${i===0?' ✅':''}</span><b>${money(unit(x))}</b></div><div class="bar"><i style="width:${unit(x)/hi*100}%"></i></div>`).join('')}`}
+  <h3 style="margin-top:14px">Every purchase</h3>${l.slice().reverse().map(x=>{const d=unit(x)-lo;return`<div class="row"><span>${who(x)}<br><small>${esc(x.date)} · ${esc(x.qty)} ${esc(u)} for ${rs(x.paid)}${x.mrp>x.paid?`, ${Math.round((1-x.paid/x.mrp)*100)}% off MRP`:''}</small><br><button class="sm alt" data-edit="${x.id}">Edit</button></span><span style="text-align:right"><b>${money(unit(x))}</b><br><small class="${d>0.05?'over':''}">${d>0.05?'+'+money(d)+' (+'+Math.round(d/lo*100)+'%)':'cheapest'}</small></span></div>`}).join('')}</div>`}).join('')}
+
+function compare(g){const by={};g.forEach(x=>(by[info(x).cat]??=[]).push(x));
+ const multi=Object.entries(by).filter(([,l])=>l.length>1).sort((a,b)=>a[0].localeCompare(b[0]));
+ if(!cmpOpen)return`<div class="card" id="cmp"><h3>Compare prices</h3><small>Same product across brands and shops.</small><br><button data-cmpopen>Compare</button></div>`;
+ return`<div class="card" id="cmp"><h3>Compare prices</h3>${multi.map(([c,l])=>`<button class="chip ${c===cmp?'on':''}" data-cmp="${esc(c)}">${esc(c)} (${l.length})</button>`).join('')||'<small>Buy the same kind of product twice to compare it.</small>'}<br><small>Wrong group? Edit the entry and change its category.</small></div>${cmp&&by[cmp]?detail(cmp,by[cmp]):''}`}
+
+function grocery(){const g=items.filter(i=>i.type==='g').map(sized).sort((a,b)=>a.date.localeCompare(b.date));
+ const seen={};g.forEach(x=>{const i=info(x);(seen[[i.brand,i.name,x.unit,x.shop.trim().toLowerCase()].join('|')]??=[]).push(x)});
+ const changes=Object.values(seen).filter(l=>l.length>1&&l[0].paid&&l.at(-1).date>l[0].date).map(l=>unit(l.at(-1))/unit(l[0])-1);
  const inf=changes.length?changes.reduce((a,b)=>a+b,0)/changes.length*100:null;
- return`<div class="card"><h3>Scan a bill</h3>${localStorage.getItem('gkey')?'<small>AI reading is on.</small> <button class="x" data-keyoff>Remove key</button><br>':`${field('gkey','Gemini API key for AI reading','password')}<button data-keyon>Save key</button><br><br>`}<small>Camera</small><input type="file" accept="image/*" capture="environment" data-scan><small>Gallery</small><input type="file" accept="image/*" data-scan><div>${esc(msg)}</div>${scan?`<small>Fix mistakes. One item per line: name, quantity, unit, amount paid, MRP</small><textarea id="lines" rows="8">${esc(scan)}</textarea>${field('bshop','Shop','text',esc(found.shop))}${field('bdate','Bill date','date',esc(found.date||today()))}<button data-bill>Add these items</button>`:''}</div>
- <div class="card"><h3>Add item</h3>${field('name','Product (e.g. Milk)')}${field('shop','Shop and area')}<div class="two">${field('qty','Quantity','number',1)}<label><small>Unit</small><select id="unit"><option>kg</option><option>L</option><option>pc</option></select></label>${field('mrp','Total MRP ₹','number')}${field('paid','Amount paid ₹','number')}</div><small>500 g = 0.5 kg</small>${field('date','Date','date',today())}<button data-add="g">Add expense</button></div>
- <div class="card"><small>Your price change (same item, same shop)</small><div class="big">${inf===null?'Not enough data':(inf>0?'+':'')+inf.toFixed(1)+'%'}</div></div>
- ${purchases(g)}${totals(['g'])}${cards}`}
+ const cats=[...new Set([...CATS.map(c=>c.c),...g.map(x=>info(x).cat)])];
+ const u=val('g','unit','kg');
+ const form=`<div class="card" id="gform">${formHead('g','item')}${field('name','Product (English or Tamil, e.g. ஆச்சி மிளகாய் தூள்)','text',val('g','name'))}<small id="preview"></small>${field('brand','Brand (auto if blank)','text',val('g','brand'))}${field('cat','Category (auto if blank)','text',val('g','cat'),'list="cats"')}<datalist id="cats">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>${field('shop','Shop and area','text',val('g','shop'))}<div class="two">${field('qty','Quantity','number',val('g','qty',1))}<label><small>Unit</small><select id="unit">${['kg','L','pc'].map(o=>`<option ${o===u?'selected':''}>${o}</option>`).join('')}</select></label>${field('mrp','Total MRP ₹','number',val('g','mrp'))}${field('paid','Amount paid ₹','number',val('g','paid'))}</div><small>500 g = 0.5 kg</small>${field('date','Date','date',val('g','date',today()))}${formBtns('g','expense')}</div>`;
+ return`<div class="card"><h3>Scan a bill</h3>${apiKey()?'<small>AI reading is on. Tamil and English bills work.</small><br>':'<small>Basic offline reading. Add an API key in Settings for much better results.</small><br>'}<small>Camera</small><input type="file" accept="image/*" capture="environment" data-scan><small>Gallery</small><input type="file" accept="image/*" data-scan><div>${esc(msg)}</div>${scan?`<small>Fix mistakes. One item per line: name, quantity, unit, amount paid, MRP, brand, category</small><textarea id="lines" rows="8">${esc(scan)}</textarea>${field('bshop','Shop','text',found.shop||'')}${field('bdate','Bill date','date',found.date||today())}<button data-bill>Add these items</button>`:''}</div>
+ ${form}
+ <div class="card"><small>Your price change (same brand, same shop)</small><div class="big">${inf===null?'Not enough data':(inf>0?'+':'')+inf.toFixed(1)+'%'}</div></div>
+ ${purchases(g)}${totals(['g'])}${compare(g)}`}
 
 function emi(){const all=items.filter(i=>i.type==='e').map(x=>({...x,...loan(x)})),on=all.filter(x=>x.left),done=all.filter(x=>!x.left).sort((a,b)=>b.end.localeCompare(a.end));
- const sum=k=>on.reduce((a,x)=>a+x[k],0),card=x=>`<div class="card"><h3>${esc(x.name)}${del(x)}</h3><div class="row"><span>Monthly EMI (day ${x.day})</span><b>${rs(x.m)}</b></div><div class="row"><span>Loan / total interest</span><b>${rs(x.p)} / ${rs(x.interest)}</b></div><div class="row"><span>Months paid / left</span><b>${x.paid} / ${x.left}</b></div><div class="row"><span>Still to pay</span><b>${rs(x.pay)}</b></div><div class="row"><span>Principal balance</span><b>${rs(x.bal)}</b></div><div class="bar"><i style="width:${x.paid/x.months*100}%"></i></div><small>${x.left?'Ends':'Completed'} ${x.end}</small></div>`;
+ const sum=k=>on.reduce((a,x)=>a+x[k],0),card=x=>`<div class="card"><h3>${esc(x.name)}${editBtn(x)}${del(x)}</h3><div class="row"><span>Monthly EMI (day ${x.day})</span><b>${rs(x.m)}</b></div><div class="row"><span>Loan / total interest</span><b>${rs(x.p)} / ${rs(x.interest)}</b></div><div class="row"><span>Months paid / left</span><b>${x.paid} / ${x.left}</b></div><div class="row"><span>Still to pay</span><b>${rs(x.pay)}</b></div><div class="row"><span>Principal balance</span><b>${rs(x.bal)}</b></div><div class="bar"><i style="width:${x.paid/x.months*100}%"></i></div><small>${x.left?'Ends':'Completed'} ${x.end}</small></div>`;
  return`<div class="card"><small>Monthly EMI total</small><div class="big">${rs(sum('m'))}</div><small>Still to pay: ${rs(sum('pay'))}</small></div>${on.map(card).join('')}
- <div class="card"><h3>Add EMI</h3>${field('name','Loan name')}<div class="two">${field('p','Loan amount ₹','number')}${field('rate','Interest % per year','number')}${field('months','Total months','number')}${field('day','Due day (1-31)','number',5)}</div>${field('start','First EMI month','month',today().slice(0,7))}<button data-add="e">Add EMI</button></div>
+ ${shot('e','Loan statement or EMI schedule.')}<div class="card">${formHead('e','EMI')}${field('name','Loan name','text',val('e','name'))}<div class="two">${field('p','Loan amount ₹','number',val('e','p'))}${field('rate','Interest % per year','number',val('e','rate'))}${field('months','Total months','number',val('e','months'))}${field('day','Due day (1-31)','number',val('e','day',5))}</div>${field('start','First EMI month','month',val('e','start',today().slice(0,7)))}${formBtns('e','EMI')}</div>
  ${totals(['e'])}<h3>Completed EMIs</h3>${done.map(card).join('')||'<small>None yet.</small>'}`}
 
 function subs(){const s=items.filter(i=>i.type==='s');
- return`<div class="card"><small>Active per month</small><div class="big">${rs(s.filter(x=>!x.stop).reduce((a,x)=>a+x.amt,0))}</div>${s.map(x=>`<div class="row"><span>${esc(x.name)}<br><small>day ${x.day}${x.stop?', stopped '+x.stop:''}</small></span><span>${rs(x.amt)}${x.stop?'':` <button data-stop="${x.id}">Stop</button>`}${del(x)}</span></div>`).join('')}</div>
- <div class="card"><h3>Add subscription</h3>${field('name','Name (Netflix, Gym…)')}<div class="two">${field('amt','Monthly ₹','number')}${field('day','Billing day','number',1)}</div>${field('start','Start month','month',today().slice(0,7))}<button data-add="s">Add subscription</button></div>${totals(['s'])}`}
+ return`<div class="card"><small>Active per month</small><div class="big">${rs(s.filter(x=>!x.stop).reduce((a,x)=>a+x.amt,0))}</div>${s.map(x=>`<div class="row"><span>${esc(x.name)}<br><small>day ${x.day}${x.stop?', stopped '+x.stop:''}</small></span><span>${rs(x.amt)}${x.stop?'':` <button data-stop="${x.id}">Stop</button>`}${editBtn(x)}${del(x)}</span></div>`).join('')}</div>
+ ${shot('s','Subscription receipt or payment screen.')}<div class="card">${formHead('s','subscription')}${edit?.type==='s'?'<small>Price changed? Stop the old one and add a new one, so past totals stay right.</small><br>':''}${field('name','Name (Netflix, Gym…)','text',val('s','name'))}<div class="two">${field('amt','Monthly ₹','number',val('s','amt'))}${field('day','Billing day','number',val('s','day',1))}</div>${field('start','Start month','month',val('s','start',today().slice(0,7)))}${formBtns('s','subscription')}</div>${totals(['s'])}`}
 
-function render(){$('nav').innerHTML=['Home','Grocery','EMI','Subs'].map(t=>`<button class="${t===tab?'on':''}" data-tab="${t}">${{Home:'🏠',Grocery:'🛒',EMI:'🏦',Subs:'🔁'}[t]+'\n'+t}</button>`).join('');
- $('app').innerHTML=`<h2>${tab==='Subs'?'Subscriptions':tab}</h2>`+(tab==='Home'?totals(['g','e','s'])+'<small>Grocery, EMIs and subscriptions together. EMIs and subscriptions count automatically on their due day.</small><p></p><div class="card"><h3>Backup</h3><button data-backup>Save backup file</button><p><small>Restore from a backup file</small></p><input type="file" accept=".json" data-restore></div>':tab==='Grocery'?grocery():tab==='EMI'?emi():subs())}
+function cards(){const all=items.filter(i=>i.type==='c'),due_=all.filter(x=>!x.paid).sort((a,b)=>a.due.localeCompare(b.due)),by={};
+ all.forEach(x=>(by[x.month]??=[]).push(x));const months=Object.keys(by).sort().reverse(),max=Math.max(1,...months.map(m=>by[m].reduce((a,x)=>a+x.amt,0)));
+ const name=m=>new Date(+m.slice(0,4),+m.slice(5,7)-1).toLocaleString('en',{month:'long',year:'numeric'});
+ const row=x=>`<div class="row"><span>${esc(x.name)}<br><small class="${!x.paid&&x.due<today()?'over':''}">${x.paid?'Paid '+esc(x.paid):(x.due<today()?'Overdue since ':'Due ')+esc(x.due)}${x.min?', min '+rs(x.min):''}</small><br>${x.paid?`<button class="sm alt" data-unpay="${x.id}">Not paid</button>`:`<button class="sm" data-pay="${x.id}">Mark paid</button>`}${editBtn(x)}${del(x)}</span><b>${rs(x.amt)}</b></div>`;
+ return`<div class="card"><small>Unpaid card bills</small><div class="big">${rs(due_.reduce((a,x)=>a+x.amt,0))}</div><small>${due_.length?'Next due '+esc(due_[0].due):'Nothing pending'}</small></div>
+ ${months.map(m=>{const t=by[m].reduce((a,x)=>a+x.amt,0);return`<div class="card"><h3>${esc(name(m))}: ${rs(t)}</h3><div class="bar"><i style="width:${t/max*100}%"></i></div>${by[m].map(row).join('')}</div>`}).join('')}
+ ${shot('c','Card statement or bill message. Crop out the full card number.')}
+ <div class="card">${formHead('c','card bill')}${field('name','Card (e.g. HDFC 1234, last 4 digits only)','text',val('c','name'))}${field('month','Bill month','month',val('c','month',today().slice(0,7)))}<div class="two">${field('amt','Total due ₹','number',val('c','amt'))}${field('min','Minimum due ₹','number',val('c','min'))}</div>${field('due','Due date','date',val('c','due'))}${formBtns('c','bill')}</div>
+ ${totals(['c'])}`}
+
+function settings(){return`<div class="card"><h3>AI reading key</h3><small>One Gemini API key for bill, EMI, subscription and card screenshots, and for unknown product names.</small></div>
+ <div class="card">${apiKey()?`<h3>Key saved ✅</h3><small>Ends in ${esc(apiKey().slice(-4))}</small><br><button data-keytest>Test key</button> <button class="danger" data-keyoff>Remove key</button>`:`${field('gkey','Paste Gemini API key','password')}<button data-keyon>Save key</button><p><small>Get one at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a></small></p>`}<div>${esc(msg)}</div></div>
+ <div class="card"><h3>Privacy</h3><small>The key stays in this phone's browser and is not in backup files. Photos you scan are sent to Google, so crop card and account numbers.</small></div>`}
+
+function render(){const keep={};if(!fresh)document.querySelectorAll('#app input[id],#app select,#app textarea').forEach(e=>{if(e.type!=='file')keep[e.id]=e.value});fresh=false;
+ $('nav').innerHTML=['Home','Grocery','EMI','Cards','Subs'].map(t=>`<button class="${t===tab?'on':''}" data-tab="${t}">${{Home:'🏠',Grocery:'🛒',EMI:'🏦',Cards:'💳',Subs:'🔁'}[t]+'\n'+t}</button>`).join('');
+ const withCards=localStorage.getItem('homecards')==='1';
+ const home=()=>totals(withCards?['g','e','s','c']:['g','e','s'])+`<small>Grocery, EMIs and subscriptions count together.${withCards?' Paid card bills are included.':''} EMIs and subscriptions count automatically on their due day.</small><p></p><div class="card"><label style="display:flex"><input type="checkbox" data-homecards ${withCards?'checked':''}><span>Add paid card bills to this total<br><small>Leave off if groceries or subscriptions are paid by card, or they count twice.</small></span></label></div><div class="card"><h3>Backup</h3><button data-backup>Save backup file</button><p><small>Restore from a backup file</small></p><input type="file" accept=".json" data-restore></div>`;
+ $('app').innerHTML=`<div class="head"><h2>${tab==='Subs'?'Subscriptions':tab==='Cards'?'Credit cards':tab}</h2><button data-tab="Settings" aria-label="Settings">⚙️</button></div>`+({Home:home,Grocery:grocery,EMI:emi,Cards:cards,Subs:subs,Settings:settings}[tab])();
+ for(const id in keep){const e=$(id);if(e)e.value=keep[id]}preview()}
+function preview(){const n=$('name'),p=$('preview');if(!n||!p)return;const v=n.value.trim();if(!v){p.textContent='';return}const i=normalise(v,$('brand').value,$('cat').value);p.textContent='Saves as: '+label(i)+' · '+i.cat}
+document.addEventListener('input',ev=>{if(['name','brand','cat'].includes(ev.target.id))preview()});
+const canonBrand=b=>parse(b).brand||title(b.trim());
+const reset=()=>{pre={};edit=null;msg='';fresh=true};
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const save=(o,id=newId())=>db.doc(path+'/'+id).set(o);
 
 document.addEventListener('click',async ev=>{const b=ev.target.closest('button');if(!b)return;const d=b.dataset;document.activeElement?.blur();
  try{
  if('bill'in d){const shop=$('bshop').value.trim(),date=$('bdate').value;if(!shop||!date){b.textContent='Enter shop and date';return}
-  const had=new Set(items.filter(i=>i.type==='g').map(key));let n=0;
-  for(const l of $('lines').value.split('\n')){const p=l.split(',').map(t=>t.trim()),o={type:'g',name:p[0],shop,unit:['kg','L','pc'].includes(p[2])?p[2]:'pc',qty:num(p[1])||1,mrp:num(p[4]),paid:num(p[3]),date};if(!o.name||!o.paid||had.has(key(o)))continue;await save(o);n++}
-  scan='';msg='Added '+n+' items.';render();return}
- if('keyon'in d){const k=$('gkey').value.trim();if(k){localStorage.setItem('gkey',k);render()}return}
- if('keyoff'in d){localStorage.removeItem('gkey');render();return}
+  const had=new Set(items.filter(i=>i.type==='g').map(sized).map(key));let n=0;const lines=$('lines').value.split('\n');scan='';
+  for(const l of lines){const p=l.split(',').map(t=>t.trim());if(!p[0])continue;const o={type:'g',raw:p[0],...normalise(p[0],p[5],p[6]),shop,unit:['kg','L','pc'].includes(p[2])?p[2]:'pc',qty:num(p[1])||1,mrp:num(p[4]),paid:num(p[3]),date};if(!o.paid||had.has(key(sized(o))))continue;await save(o);n++}
+  msg='Added '+n+' items.';fresh=true;render();return}
+ if('keyon'in d){const k=$('gkey').value.trim();if(k){localStorage.setItem('gkey',k);msg='';fresh=true;render()}return}
+ if('keyoff'in d){localStorage.removeItem('gkey');msg='';render();return}
+ if('keytest'in d){b.textContent='Testing…';try{await ai([{text:'Reply with {"ok":true}'}],LITE);msg='Key works.'}catch(e){msg='Key test failed: '+e.message}render();return}
+ if('cmpopen'in d){cmpOpen=true;render();return}
+ if(d.cmp){cmpOpen=true;cmp=d.cmp;render();$('cmp').scrollIntoView();return}
+ if('cancel'in d){reset();render();return}
+ if(d.edit){const x=items.find(i=>i.id===d.edit);reset();edit={type:x.type,id:x.id};pre[x.type]=x.type==='g'?{...x,...info(x)}:{...x};render();$(x.type==='g'?'gform':'name').scrollIntoView();return}
+ if(d.pay||d.unpay){const{id,...x}=items.find(i=>i.id===(d.pay||d.unpay));await save({...x,paid:d.pay?today():''},id);return}
  if('backup'in d){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(items)],{type:'application/json'}));a.download='kharcha-backup-'+today()+'.json';a.click();return}
  if('dups'in d){const seen=new Set();let n=0;document.querySelectorAll('[data-key]').forEach(c=>{c.checked=seen.has(c.dataset.key);if(c.checked)n++;seen.add(c.dataset.key)});b.textContent=n?n+' duplicates ticked':'No exact duplicates';return}
  if('many'in d){const c=[...document.querySelectorAll('[data-id]:checked')];if(!c.length){b.textContent='Tick entries first';return}if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to delete '+c.length;return}b.disabled=true;for(const x of c)await db.doc(path+'/'+x.dataset.id).delete();return}
- if(d.tab){tab=d.tab;msg='';render();scrollTo(0,0)}
- else if(d.del){if(b.textContent!=='Tap again'){b.textContent='Tap again';return}await db.doc(path+'/'+d.del).delete()}
+ if(d.tab){tab=d.tab;reset();render();scrollTo(0,0)}
+ else if(d.del){if(b.textContent!=='Tap again'){b.textContent='Tap again';return}if(edit?.id===d.del)reset();await db.doc(path+'/'+d.del).delete()}
  else if(d.stop){const{id,...x}=items.find(i=>i.id===d.stop);await save({...x,stop:today()},id)}
- else if(d.add){const v=k=>$(k).value.trim(),t=d.add,day=Math.min(31,num($('day')?.value)||1);
+ else if(d.add){const v=k=>$(k).value.trim(),t=d.add,day=Math.min(31,num($('day')?.value)||1),old=edit?.type===t?items.find(i=>i.id===edit.id):null;
   const o=t==='g'?{name:v('name'),shop:v('shop'),unit:v('unit'),qty:num(v('qty')),mrp:num(v('mrp')),paid:num(v('paid')),date:v('date')}
   :t==='e'?{name:v('name'),p:num(v('p')),rate:num(v('rate')),months:Math.min(600,Math.round(num(v('months')))),day,start:v('start')}
-  :{name:v('name'),amt:num(v('amt')),day,start:v('start')};
-  const ok=o.name&&(t==='g'?o.shop&&o.qty&&o.paid&&o.date:t==='e'?o.p&&o.months&&o.start:o.amt&&o.start);
+  :t==='c'?{name:v('name'),month:v('month'),amt:num(v('amt')),min:num(v('min')),due:v('due'),paid:old?.paid||''}
+  :{name:v('name'),amt:num(v('amt')),day,start:v('start'),...(old?.stop?{stop:old.stop}:{})};
+  const ok=o.name&&(t==='g'?o.shop&&o.qty&&o.paid&&o.date:t==='e'?o.p&&o.months&&o.start:t==='c'?o.amt&&o.month&&o.due:o.amt&&o.start);
   if(!ok){b.textContent='Fill all fields';return}
-  b.disabled=true;await save({type:t,...o})}
+  b.disabled=true;
+  if(t==='g'){const raw=o.name,br=v('brand');let ct=v('cat');const was=old&&info(old);
+   o.raw=was&&raw===was.name?old.raw||old.name:raw;
+   if(was){const renamed=raw!==was.name;if(renamed&&ct===was.cat)ct='';
+    if(!renamed){Object.assign(o,{brand:br?canonBrand(br):'',cat:canon(ct||was.cat)})}}
+   if(!o.cat)Object.assign(o,await smartName(raw,br,ct));
+   if(ct)remember(raw,{name:o.name,brand:o.brand,cat:o.cat})}
+  const id=old?old.id:newId();reset();await save({type:t,...o},id)}
  }catch(e){alertBox('Could not save. Check internet and try again.')}});
 function alertBox(t){msg=t;b=document.createElement('div');b.className='card';b.textContent=t;$('app').prepend(b)}
 
-document.addEventListener('change',async ev=>{const el=ev.target,f=el.files?.[0];if(!f)return;
- if('restore'in el.dataset){try{const list=JSON.parse(await f.text());for(const{id,...o}of list)if(['g','e','s'].includes(o.type))await save(o,String(id).replace(/\W/g,''));alertBox('Backup restored.')}catch(e){alertBox('This is not a valid backup file.')}return}
+const SHOT={
+ e:'Loan or EMI screenshot. JSON {"name":"lender and loan type","p":0,"rate":0,"months":0,"day":0,"start":"YYYY-MM"}. p is the loan principal (not the EMI), rate is yearly percent, day is the EMI due day, start is the first EMI month.',
+ s:'Subscription receipt or payment screenshot. JSON {"name":"service","amt":0,"day":0,"start":"YYYY-MM"}. amt is the monthly rupee amount (divide a yearly price by 12), day is the billing day.',
+ c:'Credit card statement or bill message. JSON {"name":"bank and last 4 digits only","month":"YYYY-MM","amt":0,"min":0,"due":"YYYY-MM-DD"}. amt is total amount due, month is the statement month.'};
+document.addEventListener('change',async ev=>{const el=ev.target;
+ if('homecards'in el.dataset){localStorage.setItem('homecards',el.checked?'1':'');render();return}
+ const f=el.files?.[0];if(!f)return;
+ if('restore'in el.dataset){try{const list=JSON.parse(await f.text());for(const{id,...o}of list)if(['g','e','s','c'].includes(o.type))await save(o,String(id).replace(/\W/g,''));alertBox('Backup restored.')}catch(e){alertBox('This is not a valid backup file.')}return}
+ const t=el.dataset.shot;
+ if(t){msg='Reading image…';render();
+  try{const o=await ai([{text:'Read this image. '+SHOT[t]+' Use null for anything not visible. Never guess.'},await image(f)]);
+   const got={};for(const[k,v]of Object.entries(o||{}))if(v!==null&&v!==''&&v!==0)got[k]=v;
+   if(tab!=={e:'EMI',s:'Subs',c:'Cards'}[t])return;
+   pre[t]={...(edit?.type===t?pre[t]:{}),...got};msg=Object.keys(got).length?'Filled below. Check and complete any blank fields, then save.':'Nothing found. Try a clearer image.';fresh=true}
+  catch(e){msg='Could not read the image: '+e.message}
+  render();return}
  if(!('scan'in el.dataset))return;msg='Reading bill… this can take a minute';scan='';found={};render();
- const gk=localStorage.getItem('gkey');
- if(gk){try{scan=await readAI(f,gk);msg=scan?'Check the items below before adding.':'No items found. Try a clearer photo.'}catch(e){msg='AI reading failed: '+e.message}render();return}
- try{const{data}=await Tesseract.recognize(f,'eng');
-  scan=data.text.split('\n').map(l=>{const m=l.match(/^\W*(?:\d+[.)]?\s+)?([A-Za-z].*?)\s+[\d.,\s₹xX*]*?(\d+(?:\.\d{1,2})?)\s*$/);return m&&!/total|gst|tax|cash|change|bill|phone|date/i.test(m[1])?m[1].replace(/,/g,' ')+', 1, pc, '+m[2]:''}).filter(Boolean).join('\n');
+ if(apiKey()){try{scan=await readBill(f);msg=scan?'Check the items below before adding.':'No items found. Try a clearer photo.'}catch(e){msg='AI reading failed: '+e.message}render();return}
+ try{const{data}=await Tesseract.recognize(f,'tam+eng');
+  scan=data.text.split('\n').map(l=>{const m=l.match(/^\W*(?:\d+[.)]?\s+)?([A-Za-z\u0B80-\u0BFF].*?)\s+[\d.,\s₹xX*]*?(\d+(?:\.\d{1,2})?)\s*$/);if(!m||/total|gst|tax|cash|change|bill|phone|date|மொத்தம்/i.test(m[1]))return'';const n=normalise(m[1]);return[n.name,1,'pc',m[2],0,n.brand,n.cat].join(', ')}).filter(Boolean).join('\n');
   msg=scan?'Check the items below before adding.':'Could not find items. Try a clearer photo.'}
  catch(e){msg='Scan failed. The first scan needs internet.'}
  render()});
 
-async function readAI(f,key){const img=await createImageBitmap(f),z=Math.min(1,1800/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*z;c.height=img.height*z;c.getContext('2d').drawImage(img,0,0,c.width,c.height);
- const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{parts:[{text:'Read this grocery bill. Reply with JSON only: {"shop":"","date":"YYYY-MM-DD","items":[{"name":"","qty":1,"unit":"kg|L|pc","paid":0,"mrp":0}]}. qty is total quantity (500 g = 0.5 kg). paid and mrp are line totals in rupees, mrp 0 if not shown.'},{inline_data:{mime_type:'image/jpeg',data:c.toDataURL('image/jpeg',.85).split(',')[1]}}]}],generationConfig:{responseMimeType:'application/json'}})});
- const j=await r.json();if(!r.ok)throw Error(j.error?.message||r.status);
- const o=JSON.parse(j.candidates[0].content.parts.map(p=>p.text||'').join(''));found={shop:o.shop||'',date:/^\d{4}-\d\d-\d\d$/.test(o.date)?o.date:''};
- return(o.items||[]).map(i=>[String(i.name).replace(/,/g,' '),num(i.qty)||1,i.unit,num(i.paid),num(i.mrp)].join(', ')).join('\n')}
+async function readBill(f){const o=await ai([{text:'Read this grocery bill (Tamil and/or English). Reply with JSON only: {"shop":"","date":"YYYY-MM-DD","items":[{"name":"","brand":"","category":"","qty":1,"unit":"kg|L|pc","paid":0,"mrp":0}]}. name is the product text as printed, including flavour and pack size; translate Tamil to English. category: reuse one of these if it fits, else a short new one: '+catList()+'. qty is total quantity (500 g = 0.5 kg, 2 packets of 100 g = 0.2 kg); use pc only when no weight or volume is shown. paid and mrp are line totals in rupees, mrp 0 if not shown.'},await image(f)]);
+ found={shop:o.shop||'',date:/^\d{4}-\d\d-\d\d$/.test(o.date)?o.date:''};
+ const c=t=>String(t||'').replace(/,/g,' ').trim();
+ return(o.items||[]).map(i=>{const p=parse(c(i.name)),cat=p.known?p.name:canon(c(i.category||i.name));return[c(i.name),num(i.qty)||1,i.unit,num(i.paid),num(i.mrp),c(i.brand)||p.brand,cat].join(', ')}).join('\n')}
 
 const KEY='kharcha';let watch=()=>{};
 const store=()=>JSON.parse(localStorage.getItem(KEY)||'{}');
