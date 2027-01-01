@@ -1,0 +1,131 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>My kharcha book</title>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#4f46e5"><link rel="apple-touch-icon" href="icon-192.png">
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<style>
+:root{--bg:#f4f5fb;--card:#fff;--ink:#16172b;--mut:#666a85;--acc:#4f46e5;--acc2:#0ea5a4;--on:#fff;--line:#e6e7f2;--bad:#c62f45;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0d0e1a;--card:#181a2c;--ink:#eef0ff;--mut:#9ea2c0;--acc:#8b85ff;--acc2:#2dd4bf;--on:#0d0e1a;--line:#2a2d46;--bad:#ff8595;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0d0e1a;--card:#181a2c;--ink:#eef0ff;--mut:#9ea2c0;--acc:#8b85ff;--acc2:#2dd4bf;--on:#0d0e1a;--line:#2a2d46;--bad:#ff8595;color-scheme:dark}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:16px 14px 110px}h2{margin:2px 4px 14px;font-size:24px}h3{margin:0 0 10px;font-size:17px}small{color:var(--mut)}
+.card{background:var(--card);border-radius:22px;padding:18px;margin-bottom:14px;box-shadow:0 6px 24px #1b1c4a12}
+.card:first-of-type{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--on)}.card:first-of-type small,.card:first-of-type .big{color:var(--on)}
+.big{font-size:34px;font-weight:800}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:4px;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));background:var(--card);border-radius:24px 24px 0 0;box-shadow:0 -4px 24px #1b1c4a1f}
+nav button{flex:1;background:none;color:var(--mut);padding:10px 2px;white-space:pre-line;font-size:12px}nav button.on{background:var(--acc);color:var(--on)}
+input,select,button{font:inherit;border-radius:14px}textarea{width:100%;font:inherit;border-radius:14px;background:var(--bg);color:var(--ink)}input,select{width:100%;padding:12px;margin:2px 0 10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+input[type=checkbox]{width:22px;height:22px;margin:0 10px 0 0;flex:none}
+button{background:var(--acc);color:var(--on);border:0;padding:12px 16px;font-weight:600}
+.x{background:none;color:var(--bad);padding:4px 0 4px 10px}.danger{background:var(--bad)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.bar{height:8px;background:var(--line);border-radius:8px}.bar i{display:block;height:8px;background:var(--acc2);border-radius:8px}svg{width:100%;height:70px}
+</style></head><body><main id="app">Loading…</main>
+<nav id="nav"></nav>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const rs=n=>'₹'+Math.round(n).toLocaleString('en-IN'),num=v=>Math.max(0,Number(v)||0);
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today=()=>iso(new Date()),YEAR=2027;
+let tab='Home',items=[],db,path,sample,msg='',scan='',found={};
+
+function due(start,day,i){const[y,m]=start.split('-').map(Number),last=new Date(y,m+i,0).getDate();return iso(new Date(y,m-1+i,Math.min(day,last)))}
+function loan(e){const r=e.rate/1200,n=e.months,m=r?e.p*r*(1+r)**n/((1+r)**n-1):e.p/n;
+ let paid=0,bal=e.p;while(paid<n&&due(e.start,e.day,paid)<=today()){bal-=m-bal*r;paid++}
+ return{m,paid,left:n-paid,bal:Math.max(0,bal),pay:m*(n-paid),interest:m*n-e.p,end:due(e.start,e.day,n-1)}}
+function payments(type){const out=[];for(const x of items.filter(i=>i.type===type)){
+ if(type==='g')out.push([x.date,x.paid]);
+ else if(type==='e'){const l=loan(x);for(let i=0;i<l.paid;i++)out.push([due(x.start,x.day,i),l.m])}
+ else for(let i=0;i<600;i++){const d=due(x.start,x.day,i);if(d>today()||(x.stop&&d>x.stop))break;out.push([d,x.amt])}}
+ return out}
+function totals(types){const p=types.flatMap(payments).filter(a=>a[0].startsWith(YEAR+'-')&&a[0]<=today());
+ const months=Array(12).fill(0);p.forEach(a=>months[+a[0].slice(5,7)-1]+=a[1]);const max=Math.max(...months,1);
+ return`<div class="card"><small>Spent in ${YEAR} till today</small><div class="big">${rs(months.reduce((a,b)=>a+b,0))}</div>${months.map((v,i)=>v?`<div class="row"><span>${new Date(YEAR,i).toLocaleString('en',{month:'long'})}</span><b>${rs(v)}</b></div><div class="bar"><i style="width:${v/max*100}%"></i></div>`:'').join('')}</div>`}
+
+const field=(id,label,type='text',val='')=>`<label><small>${label}</small><input id="${id}" type="${type}" value="${val}" ${type==='number'?'inputmode="decimal" step="any"':''}></label>`;
+const del=x=>`<button class="x" data-del="${x.id}">Delete</button>`;
+
+const key=x=>[x.name.trim().toLowerCase(),x.shop.trim().toLowerCase(),x.date,x.qty,x.paid].join('|');
+function purchases(g){return`<div class="card"><h3>My purchases</h3><small>Tick entries, then delete.</small><div><button data-dups>Tick duplicates</button> <button class="danger" data-many>Delete ticked</button></div>${g.slice().reverse().map(x=>`<label class="row"><input type="checkbox" data-id="${x.id}" data-key="${esc(key(x))}"><span style="flex:1">${esc(x.name)}, ${x.qty} ${esc(x.unit)}<br><small>${esc(x.shop)}, ${x.date}</small></span><b>${rs(x.paid)}</b></label>`).join('')}</div>`}
+
+function grocery(){const g=items.filter(i=>i.type==='g').sort((a,b)=>a.date.localeCompare(b.date)),by={};
+ g.forEach(x=>(by[x.name.trim().toLowerCase()+'|'+x.unit]??=[]).push(x));
+ const changes=[];
+ const cards=Object.values(by).map(list=>{const shops={},first={};list.forEach(x=>{const k=x.shop.trim().toLowerCase();first[k]??=x;shops[k]=x});
+  Object.keys(shops).forEach(k=>{if(shops[k].date>first[k].date&&first[k].paid)changes.push((shops[k].paid/shops[k].qty)/(first[k].paid/first[k].qty)-1)});
+  const s=Object.values(shops).sort((a,b)=>a.paid/a.qty-b.paid/b.qty),v=list.map(x=>x.paid/x.qty),lo=Math.min(...v),hi=Math.max(...v);
+  const pts=v.map((y,i)=>`${5+i*290/Math.max(v.length-1,1)},${60-(hi>lo?(y-lo)/(hi-lo):.5)*50}`);
+  return`<div class="card"><h3>${esc(list[0].name)}</h3>${s.map((x,i)=>`<div class="row"><span>${esc(x.shop)}${i===0&&s.length>1?' ✅ cheapest':''}<br><small>${x.date}${x.mrp>x.paid?`, ${Math.round((1-x.paid/x.mrp)*100)}% off MRP ${rs(x.mrp)}`:''}</small></span><b>₹${(x.paid/x.qty).toFixed(1)}/${esc(x.unit)}</b></div>`).join('')}
+  <svg viewBox="0 0 300 70" aria-label="Price history"><polyline fill="none" stroke="var(--acc)" stroke-width="2" points="${pts.join(' ')}"/>${pts.map(p=>`<circle r="3" fill="var(--acc)" cx="${p.split(',')[0]}" cy="${p.split(',')[1]}"/>`).join('')}</svg></div>`}).join('');
+ const inf=changes.length?changes.reduce((a,b)=>a+b,0)/changes.length*100:null;
+ return`<div class="card"><h3>Scan a bill</h3>${localStorage.getItem('gkey')?'<small>AI reading is on.</small> <button class="x" data-keyoff>Remove key</button><br>':`${field('gkey','Gemini API key for AI reading','password')}<button data-keyon>Save key</button><br><br>`}<small>Camera</small><input type="file" accept="image/*" capture="environment" data-scan><small>Gallery</small><input type="file" accept="image/*" data-scan><div>${esc(msg)}</div>${scan?`<small>Fix mistakes. One item per line: name, quantity, unit, amount paid, MRP</small><textarea id="lines" rows="8">${esc(scan)}</textarea>${field('bshop','Shop','text',esc(found.shop))}${field('bdate','Bill date','date',esc(found.date||today()))}<button data-bill>Add these items</button>`:''}</div>
+ <div class="card"><h3>Add item</h3>${field('name','Product (e.g. Milk)')}${field('shop','Shop and area')}<div class="two">${field('qty','Quantity','number',1)}<label><small>Unit</small><select id="unit"><option>kg</option><option>L</option><option>pc</option></select></label>${field('mrp','Total MRP ₹','number')}${field('paid','Amount paid ₹','number')}</div><small>500 g = 0.5 kg</small>${field('date','Date','date',today())}<button data-add="g">Add expense</button></div>
+ <div class="card"><small>Your price change (same item, same shop)</small><div class="big">${inf===null?'Not enough data':(inf>0?'+':'')+inf.toFixed(1)+'%'}</div></div>
+ ${purchases(g)}${totals(['g'])}${cards}`}
+
+function emi(){const all=items.filter(i=>i.type==='e').map(x=>({...x,...loan(x)})),on=all.filter(x=>x.left),done=all.filter(x=>!x.left).sort((a,b)=>b.end.localeCompare(a.end));
+ const sum=k=>on.reduce((a,x)=>a+x[k],0),card=x=>`<div class="card"><h3>${esc(x.name)}${del(x)}</h3><div class="row"><span>Monthly EMI (day ${x.day})</span><b>${rs(x.m)}</b></div><div class="row"><span>Loan / total interest</span><b>${rs(x.p)} / ${rs(x.interest)}</b></div><div class="row"><span>Months paid / left</span><b>${x.paid} / ${x.left}</b></div><div class="row"><span>Still to pay</span><b>${rs(x.pay)}</b></div><div class="row"><span>Principal balance</span><b>${rs(x.bal)}</b></div><div class="bar"><i style="width:${x.paid/x.months*100}%"></i></div><small>${x.left?'Ends':'Completed'} ${x.end}</small></div>`;
+ return`<div class="card"><small>Monthly EMI total</small><div class="big">${rs(sum('m'))}</div><small>Still to pay: ${rs(sum('pay'))}</small></div>${on.map(card).join('')}
+ <div class="card"><h3>Add EMI</h3>${field('name','Loan name')}<div class="two">${field('p','Loan amount ₹','number')}${field('rate','Interest % per year','number')}${field('months','Total months','number')}${field('day','Due day (1-31)','number',5)}</div>${field('start','First EMI month','month',today().slice(0,7))}<button data-add="e">Add EMI</button></div>
+ ${totals(['e'])}<h3>Completed EMIs</h3>${done.map(card).join('')||'<small>None yet.</small>'}`}
+
+function subs(){const s=items.filter(i=>i.type==='s');
+ return`<div class="card"><small>Active per month</small><div class="big">${rs(s.filter(x=>!x.stop).reduce((a,x)=>a+x.amt,0))}</div>${s.map(x=>`<div class="row"><span>${esc(x.name)}<br><small>day ${x.day}${x.stop?', stopped '+x.stop:''}</small></span><span>${rs(x.amt)}${x.stop?'':` <button data-stop="${x.id}">Stop</button>`}${del(x)}</span></div>`).join('')}</div>
+ <div class="card"><h3>Add subscription</h3>${field('name','Name (Netflix, Gym…)')}<div class="two">${field('amt','Monthly ₹','number')}${field('day','Billing day','number',1)}</div>${field('start','Start month','month',today().slice(0,7))}<button data-add="s">Add subscription</button></div>${totals(['s'])}`}
+
+function render(){$('nav').innerHTML=['Home','Grocery','EMI','Subs'].map(t=>`<button class="${t===tab?'on':''}" data-tab="${t}">${{Home:'🏠',Grocery:'🛒',EMI:'🏦',Subs:'🔁'}[t]+'\n'+t}</button>`).join('');
+ $('app').innerHTML=`<h2>${tab==='Subs'?'Subscriptions':tab}</h2>`+(tab==='Home'?totals(['g','e','s'])+'<small>Grocery, EMIs and subscriptions together. EMIs and subscriptions count automatically on their due day.</small><p></p><div class="card"><h3>Backup</h3><button data-backup>Save backup file</button><p><small>Restore from a backup file</small></p><input type="file" accept=".json" data-restore></div>':tab==='Grocery'?grocery():tab==='EMI'?emi():subs())}
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const save=(o,id=newId())=>db.doc(path+'/'+id).set(o);
+
+document.addEventListener('click',async ev=>{const b=ev.target.closest('button');if(!b)return;const d=b.dataset;document.activeElement?.blur();
+ try{
+ if('bill'in d){const shop=$('bshop').value.trim(),date=$('bdate').value;if(!shop||!date){b.textContent='Enter shop and date';return}
+  const had=new Set(items.filter(i=>i.type==='g').map(key));let n=0;
+  for(const l of $('lines').value.split('\n')){const p=l.split(',').map(t=>t.trim()),o={type:'g',name:p[0],shop,unit:['kg','L','pc'].includes(p[2])?p[2]:'pc',qty:num(p[1])||1,mrp:num(p[4]),paid:num(p[3]),date};if(!o.name||!o.paid||had.has(key(o)))continue;await save(o);n++}
+  scan='';msg='Added '+n+' items.';render();return}
+ if('keyon'in d){const k=$('gkey').value.trim();if(k){localStorage.setItem('gkey',k);render()}return}
+ if('keyoff'in d){localStorage.removeItem('gkey');render();return}
+ if('backup'in d){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(items)],{type:'application/json'}));a.download='kharcha-backup-'+today()+'.json';a.click();return}
+ if('dups'in d){const seen=new Set();let n=0;document.querySelectorAll('[data-key]').forEach(c=>{c.checked=seen.has(c.dataset.key);if(c.checked)n++;seen.add(c.dataset.key)});b.textContent=n?n+' duplicates ticked':'No exact duplicates';return}
+ if('many'in d){const c=[...document.querySelectorAll('[data-id]:checked')];if(!c.length){b.textContent='Tick entries first';return}if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to delete '+c.length;return}b.disabled=true;for(const x of c)await db.doc(path+'/'+x.dataset.id).delete();return}
+ if(d.tab){tab=d.tab;msg='';render();scrollTo(0,0)}
+ else if(d.del){if(b.textContent!=='Tap again'){b.textContent='Tap again';return}await db.doc(path+'/'+d.del).delete()}
+ else if(d.stop){const{id,...x}=items.find(i=>i.id===d.stop);await save({...x,stop:today()},id)}
+ else if(d.add){const v=k=>$(k).value.trim(),t=d.add,day=Math.min(31,num($('day')?.value)||1);
+  const o=t==='g'?{name:v('name'),shop:v('shop'),unit:v('unit'),qty:num(v('qty')),mrp:num(v('mrp')),paid:num(v('paid')),date:v('date')}
+  :t==='e'?{name:v('name'),p:num(v('p')),rate:num(v('rate')),months:Math.min(600,Math.round(num(v('months')))),day,start:v('start')}
+  :{name:v('name'),amt:num(v('amt')),day,start:v('start')};
+  const ok=o.name&&(t==='g'?o.shop&&o.qty&&o.paid&&o.date:t==='e'?o.p&&o.months&&o.start:o.amt&&o.start);
+  if(!ok){b.textContent='Fill all fields';return}
+  b.disabled=true;await save({type:t,...o})}
+ }catch(e){alertBox('Could not save. Check internet and try again.')}});
+function alertBox(t){msg=t;b=document.createElement('div');b.className='card';b.textContent=t;$('app').prepend(b)}
+
+document.addEventListener('change',async ev=>{const el=ev.target,f=el.files?.[0];if(!f)return;
+ if('restore'in el.dataset){try{const list=JSON.parse(await f.text());for(const{id,...o}of list)if(['g','e','s'].includes(o.type))await save(o,String(id).replace(/\W/g,''));alertBox('Backup restored.')}catch(e){alertBox('This is not a valid backup file.')}return}
+ if(!('scan'in el.dataset))return;msg='Reading bill… this can take a minute';scan='';found={};render();
+ const gk=localStorage.getItem('gkey');
+ if(gk){try{scan=await readAI(f,gk);msg=scan?'Check the items below before adding.':'No items found. Try a clearer photo.'}catch(e){msg='AI reading failed: '+e.message}render();return}
+ try{const{data}=await Tesseract.recognize(f,'eng');
+  scan=data.text.split('\n').map(l=>{const m=l.match(/^\W*(?:\d+[.)]?\s+)?([A-Za-z].*?)\s+[\d.,\s₹xX*]*?(\d+(?:\.\d{1,2})?)\s*$/);return m&&!/total|gst|tax|cash|change|bill|phone|date/i.test(m[1])?m[1].replace(/,/g,' ')+', 1, pc, '+m[2]:''}).filter(Boolean).join('\n');
+  msg=scan?'Check the items below before adding.':'Could not find items. Try a clearer photo.'}
+ catch(e){msg='Scan failed. The first scan needs internet.'}
+ render()});
+
+async function readAI(f,key){const img=await createImageBitmap(f),z=Math.min(1,1800/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*z;c.height=img.height*z;c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+ const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{parts:[{text:'Read this grocery bill. Reply with JSON only: {"shop":"","date":"YYYY-MM-DD","items":[{"name":"","qty":1,"unit":"kg|L|pc","paid":0,"mrp":0}]}. qty is total quantity (500 g = 0.5 kg). paid and mrp are line totals in rupees, mrp 0 if not shown.'},{inline_data:{mime_type:'image/jpeg',data:c.toDataURL('image/jpeg',.85).split(',')[1]}}]}],generationConfig:{responseMimeType:'application/json'}})});
+ const j=await r.json();if(!r.ok)throw Error(j.error?.message||r.status);
+ const o=JSON.parse(j.candidates[0].content.parts.map(p=>p.text||'').join(''));found={shop:o.shop||'',date:/^\d{4}-\d\d-\d\d$/.test(o.date)?o.date:''};
+ return(o.items||[]).map(i=>[String(i.name).replace(/,/g,' '),num(i.qty)||1,i.unit,num(i.paid),num(i.mrp)].join(', ')).join('\n')}
+
+const KEY='kharcha';let watch=()=>{};
+const store=()=>JSON.parse(localStorage.getItem(KEY)||'{}');
+const put=o=>{localStorage.setItem(KEY,JSON.stringify(o));watch()};
+path='me';db={doc:p=>({set:async v=>{const o=store();o[p.split('/')[1]]=v;put(o)},delete:async()=>{const o=store();delete o[p.split('/')[1]];put(o)}})};
+watch=()=>{items=Object.entries(store()).map(([id,v])=>({...v,id}));render()};
+watch();navigator.storage?.persist?.();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
